@@ -1,0 +1,8 @@
+$ C:\Program Files\Python312\python.exe -m src.common.baseline --seed 1
+{"val_rmse": 0.410096, "val_mae": 0.294436, "val_r2": 0.015916} -> results\baseline\metrics.json
+[PAKAI HASIL ADA] 123450007, seed 1
+[PAKAI HASIL ADA] 123450064, seed 1
+[PAKAI HASIL ADA] 123450075, seed 1
+[PAKAI HASIL ADA] 123450085, seed 1
+[PAKAI HASIL ADA] 123450090, seed 1
+Tabel komparasi → reports\hasil_komparasi.md
