@@ -61,7 +61,25 @@ perubahan hanya lewat *pull request* yang disetujui pembimbing.
    Setiap run menulis `results/<nim>/metrics.json` lewat `src.common.evaluate`; Local Runner
    memeriksanya (skema `metrik/seed/data_hash`, isi sama dengan HEAD) saat *Periksa artefak*
    ditekan di aplikasi DSWorkbench.
-3. Perintah reproduksi tim (dinilai pada sprint terakhir): `python run_all.py`.
+3. Perintah reproduksi tim (dinilai pada sprint terakhir):
+
+   ```bash
+   git clone https://github.com/devynaass/tablenumber-nineteen19.git
+   cd tablenumber-nineteen19
+   pip install -r requirements.txt
+   python run_all.py
+   ```
+
+## Perintah Reproduksi
+
+Untuk mengunduh dan mereproduksi seluruh alur evaluasi model serta tabel komparasi:
+
+```bash
+git clone https://github.com/devynaass/tablenumber-nineteen19.git
+cd tablenumber-nineteen19
+pip install -r requirements.txt
+python run_all.py
+```
 
 ## Yang dibakukan untuk semua tim
 
