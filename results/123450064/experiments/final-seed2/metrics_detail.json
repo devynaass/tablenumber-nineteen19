@@ -1,0 +1,19 @@
+{
+  "mae_per_kelas": {
+    "botol": 0.4889770448207855,
+    "gelas": 0.10627744346857071,
+    "kotak pensil": 0.39952003955841064,
+    "kunci": 0.4855433404445648,
+    "spidol": 0.4712323248386383,
+    "gunting": 0.45569613575935364,
+    "ponsel": 0.3065882623195648,
+    "buku": 0.33903464674949646
+  },
+  "exact_match_accuracy": 0.0,
+  "jumlah_data_validasi": 96,
+  "seed": 2,
+  "resolusi": 96,
+  "augmentasi": "aktif",
+  "epochs": 2,
+  "batch_size": 32
+}
