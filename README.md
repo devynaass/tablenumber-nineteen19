@@ -105,4 +105,32 @@ Pembimbing boleh menyesuaikan pilihan jalur dengan sifat data kasus tim. Syarat 
 optimizer dengan alasan tertulis, ≥ 1 regularisasi, tuning hyperparameter dengan catatan
 pencarian, ≥ 2 ablation, 3 seed pada konfigurasi akhir.
 
+## Purwarupa B-min (Inferensi Satu Bingkai ROI Meja)
+
+Purwarupa kasus Tim 19 menerima **1 bingkai ROI meja A3 (`[1, 3, 224, 224]`, skala `0..1`)** dan menghasilkan **8 angka jumlah objek** (`botol`, `gelas`, `kotak pensil`, `kunci`, `spidol`, `gunting`, `ponsel`, `buku`) melalui [purwarupa/hitung_meja.py](purwarupa/hitung_meja.py).
+
+- **Jalur terpilih:** **RNN — CNN-LSTM (`123450085`)** pada [models/123450085/model.onnx](models/123450085/model.onnx)
+- **Ukuran berkas ONNX:** `916.0 KB`
+- **Latensi inferensi CPU (1 bingkai):** `3.62 ms` median (`4.04 ms` p90), diukur di CPU `LAPTOP-0GEJNLUC | AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD | 16 core` (`reports/ukuran_latensi_onnx.md`)
+- **Pembanding terukur (CPU yang sama):** CNN (`models/123450007/model.onnx`) berukuran `1736.0 KB` dengan latensi `3.18 ms` median (`3.86 ms` p90); Non-DL (`rf_seed1.joblib`) berukuran `1191 KB` dengan latensi `92.87 ms`.
+
+### Alasan Pemilihan Jalur
+Dari evaluasi 3 seed pada data validasi (`LIPATAN=0`), jalur **RNN (`123450085`)** dipilih untuk purwarupa karena memberi keseimbangan terbaik antara akurasi, ketepatan susunan, ukuran model, dan kecepatan CPU: `val_mae` mencapai **`0.2421 ± 0.0086`** (melampaui baseline non-DL tim `0.2944` dan hampir setara dengan CNN `0.234 ± 0.007`), **ketepatan susunan lebih baik dari CNN (`0.0833 ± 0.1443` vs `0.000 ± 0.000`)**, ukuran berkas **hampir 2× lebih ringan (`916.0 KB` vs `1736.0 KB`)**, serta latensi CPU **`3.62 ms`/bingkai** yang jauh di bawah anggaran 500 ms. Secara jujur, ketepatan susunan utuh seluruh 8 kelas sekaligus masih rendah (`0.0833 ± 0.1443`) karena jumlah susunan latih terbatas (16 susunan) dan objek kecil seperti `kunci` (`MAE 0.5173 ± 0.0248`) masih sering meleset.
+
+### Cara Menjalankan Purwarupa
+```bash
+python purwarupa/hitung_meja.py --model models/123450085/model.onnx --citra <path_foto_atau_folder>
+```
+
+### Contoh Inferensi Data Validasi (5 Bingkai, Bukan Data Uji)
+Dijalankan dengan `models/123450085/model.onnx` (`CPUExecutionProvider`) pada 5 bingkai dari himpunan validasi `LIPATAN=0`:
+
+| Indeks Val | Label Sebenarnya (Kartu Susunan) | Prediksi ONNX (Dibulatkan) | Prediksi Mentah (8 kelas) | Latensi (ms) | Status |
+|---:|---|---|---|---:|---|
+| 0 | 1 kunci, 1 spidol, 1 ponsel | kosong | `0.12, 0.01, 0.00, 0.30, 0.01, 0.04, 0.01, 0.08` | 4.18 | Beda |
+| 24 | 1 kunci, 1 gunting | kosong | `0.06, 0.01, 0.00, 0.48, 0.01, 0.01, 0.01, 0.03` | 4.37 | Beda |
+| 48 | 1 kotak pensil | 1 kunci | `0.05, 0.00, 0.00, 0.59, 0.00, 0.01, 0.01, 0.02` | 5.03 | Beda |
+| 72 | 1 buku | 1 buku | `0.23, 0.09, 0.01, 0.40, 0.02, 0.30, 0.14, 0.56` | 4.59 | Cocok |
+| 95 | 1 buku | 1 buku | `0.22, 0.09, 0.01, 0.40, 0.02, 0.30, 0.14, 0.56` | 3.68 | Cocok |
+
 Lisensi: MIT. Repo ini masuk Galeri Capstone sebagai portofolio setelah semester berakhir.

@@ -1,0 +1,19 @@
+{
+  "perangkat": "LAPTOP-0GEJNLUC | AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD | 16 core",
+  "model": {
+    "123450007": {
+      "berkas": "models/123450007/model.onnx",
+      "ukuran_kb": 1736.0,
+      "latensi_ms_median": 3.6,
+      "latensi_ms_p90": 4.15,
+      "n": 100
+    },
+    "123450085": {
+      "berkas": "models/123450085/model.onnx",
+      "ukuran_kb": 916.0,
+      "latensi_ms_median": 3.71,
+      "latensi_ms_p90": 4.05,
+      "n": 100
+    }
+  }
+}
