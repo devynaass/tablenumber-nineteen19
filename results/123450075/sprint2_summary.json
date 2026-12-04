@@ -1,0 +1,225 @@
+{
+  "pemenang_ablation": "R1_A1_160px_aug",
+  "ablation_seed1": [
+    {
+      "val_rmse": 0.394345,
+      "val_mae": 0.270469,
+      "val_r2": 0.090055,
+      "exact_match": 0.1875,
+      "mae_per_kelas": {
+        "botol": 0.1794,
+        "gelas": 0.0707,
+        "kotak pensil": 0.3374,
+        "kunci": 0.4692,
+        "spidol": 0.3352,
+        "gunting": 0.2483,
+        "ponsel": 0.2479,
+        "buku": 0.2757
+      },
+      "seed": 1,
+      "img_size": 96,
+      "augmentasi": false,
+      "durasi_detik": 211.26,
+      "latensi_ms_per_img": 7.43,
+      "perangkat": "cpu",
+      "varian": "R0_A0_96px_noaug"
+    },
+    {
+      "val_rmse": 0.391555,
+      "val_mae": 0.28727,
+      "val_r2": 0.102886,
+      "exact_match": 0.0,
+      "mae_per_kelas": {
+        "botol": 0.2656,
+        "gelas": 0.1032,
+        "kotak pensil": 0.2399,
+        "kunci": 0.4554,
+        "spidol": 0.3654,
+        "gunting": 0.3137,
+        "ponsel": 0.2807,
+        "buku": 0.2743
+      },
+      "seed": 1,
+      "img_size": 160,
+      "augmentasi": false,
+      "durasi_detik": 444.79,
+      "latensi_ms_per_img": 19.093,
+      "perangkat": "cpu",
+      "varian": "R1_A0_160px_noaug"
+    },
+    {
+      "val_rmse": 0.35656,
+      "val_mae": 0.255243,
+      "val_r2": 0.25608,
+      "exact_match": 0.177083,
+      "mae_per_kelas": {
+        "botol": 0.2496,
+        "gelas": 0.0652,
+        "kotak pensil": 0.2702,
+        "kunci": 0.4022,
+        "spidol": 0.2708,
+        "gunting": 0.361,
+        "ponsel": 0.1829,
+        "buku": 0.24
+      },
+      "seed": 1,
+      "img_size": 96,
+      "augmentasi": true,
+      "durasi_detik": 219.1,
+      "latensi_ms_per_img": 7.193,
+      "perangkat": "cpu",
+      "varian": "R0_A1_96px_aug"
+    },
+    {
+      "val_rmse": 0.329986,
+      "val_mae": 0.237431,
+      "val_r2": 0.362835,
+      "exact_match": 0.072917,
+      "mae_per_kelas": {
+        "botol": 0.1062,
+        "gelas": 0.0657,
+        "kotak pensil": 0.2703,
+        "kunci": 0.3017,
+        "spidol": 0.3744,
+        "gunting": 0.3209,
+        "ponsel": 0.2707,
+        "buku": 0.1896
+      },
+      "seed": 1,
+      "img_size": 160,
+      "augmentasi": true,
+      "durasi_detik": 454.75,
+      "latensi_ms_per_img": 19.719,
+      "perangkat": "cpu",
+      "varian": "R1_A1_160px_aug"
+    }
+  ],
+  "konfigurasi_akhir_3seed": [
+    {
+      "val_rmse": 0.329986,
+      "val_mae": 0.237431,
+      "val_r2": 0.362835,
+      "exact_match": 0.072917,
+      "mae_per_kelas": {
+        "botol": 0.1062,
+        "gelas": 0.0657,
+        "kotak pensil": 0.2703,
+        "kunci": 0.3017,
+        "spidol": 0.3744,
+        "gunting": 0.3209,
+        "ponsel": 0.2707,
+        "buku": 0.1896
+      },
+      "seed": 1,
+      "img_size": 160,
+      "augmentasi": true,
+      "durasi_detik": 457.87,
+      "latensi_ms_per_img": 18.521,
+      "perangkat": "cpu"
+    },
+    {
+      "val_rmse": 0.419236,
+      "val_mae": 0.290586,
+      "val_r2": -0.028439,
+      "exact_match": 0.0,
+      "mae_per_kelas": {
+        "botol": 0.2289,
+        "gelas": 0.0973,
+        "kotak pensil": 0.2249,
+        "kunci": 0.4502,
+        "spidol": 0.3852,
+        "gunting": 0.5456,
+        "ponsel": 0.258,
+        "buku": 0.1345
+      },
+      "seed": 2,
+      "img_size": 160,
+      "augmentasi": true,
+      "durasi_detik": 445.65,
+      "latensi_ms_per_img": 19.999,
+      "perangkat": "cpu"
+    },
+    {
+      "val_rmse": 0.468967,
+      "val_mae": 0.311814,
+      "val_r2": -0.286903,
+      "exact_match": 0.0,
+      "mae_per_kelas": {
+        "botol": 0.4147,
+        "gelas": 0.1191,
+        "kotak pensil": 0.1682,
+        "kunci": 0.3599,
+        "spidol": 0.4667,
+        "gunting": 0.5285,
+        "ponsel": 0.2795,
+        "buku": 0.158
+      },
+      "seed": 3,
+      "img_size": 160,
+      "augmentasi": true,
+      "durasi_detik": 429.24,
+      "latensi_ms_per_img": 19.115,
+      "perangkat": "cpu"
+    }
+  ],
+  "ringkasan_3seed_mean_std": {
+    "val_rmse": {
+      "mean": 0.4061,
+      "std": 0.0704
+    },
+    "val_mae": {
+      "mean": 0.2799,
+      "std": 0.0383
+    },
+    "val_r2": {
+      "mean": 0.0158,
+      "std": 0.3271
+    },
+    "exact_match": {
+      "mean": 0.0243,
+      "std": 0.0421
+    },
+    "durasi_detik": {
+      "mean": 444.2533,
+      "std": 14.366
+    },
+    "latensi_ms_per_img": {
+      "mean": 19.2117,
+      "std": 0.7437
+    }
+  },
+  "mae_per_kelas_3seed_mean_std": {
+    "botol": {
+      "mean": 0.2499,
+      "std": 0.1553
+    },
+    "gelas": {
+      "mean": 0.094,
+      "std": 0.0268
+    },
+    "kotak pensil": {
+      "mean": 0.2211,
+      "std": 0.0512
+    },
+    "kunci": {
+      "mean": 0.3706,
+      "std": 0.0748
+    },
+    "spidol": {
+      "mean": 0.4088,
+      "std": 0.0505
+    },
+    "gunting": {
+      "mean": 0.465,
+      "std": 0.1251
+    },
+    "ponsel": {
+      "mean": 0.2694,
+      "std": 0.0108
+    },
+    "buku": {
+      "mean": 0.1607,
+      "std": 0.0276
+    }
+  }
+}
