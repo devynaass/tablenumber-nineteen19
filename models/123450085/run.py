@@ -1,157 +1,302 @@
-"""models/123450085/run.py  –  CNN-LSTM (Jalur RNN), Sprint 1.
+"""models/123450085/run.py  -  CNN-RNN (Jalur RNN), Sprint 2.
 
     python models/123450085/run.py --seed 1
+    python models/123450085/run.py --seed 1 --final   # HANYA sprint akhir (jangan di Sprint 2)
 """
-
 from __future__ import annotations
 
 import argparse
-import os
+import copy
+import csv
+import random
 import subprocess
 import sys
 import time
+from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, TensorDataset
+import torch.nn.functional as F
 
-# ── Path setup ────────────────────────────────────────────────────────────────
-AKAR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, AKAR)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+AKAR = Path(__file__).resolve().parents[2]
+FOLDER = Path(__file__).resolve().parent
+sys.path.insert(0, str(AKAR))
+sys.path.insert(0, str(FOLDER))
 
-from model import CNNLSTM                       # model.py kamu (tidak diubah)
-from src.protokol import data as protokol_data  # protokol tim (dibekukan)
+from model import CNNLSTM  # noqa: E402
+from src.protokol import data as protokol_data  # noqa: E402
 
-# ── Konstanta ─────────────────────────────────────────────────────────────────
-NIM     = "123450085"
-JALUR   = "rnn"
-N_KELAS = 8      # jumlah kelas objek (sesuai KELAS_OBJEK di data.py)
-UKURAN  = 224    # resolusi input model
+NIM = "123450085"
+JALUR = "rnn"
+N_KELAS = 8
 
 
-def ke_tensor_X(X: np.ndarray, batch: int = 32) -> torch.Tensor:
-    """Pastikan array X jadi (N, C, 224, 224) float32 dalam [0,1]."""
+def atur_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
+def ke_nchw_float01(X: np.ndarray, ukuran: int) -> torch.Tensor:
+    """Pastikan tensor [N, C, ukuran, ukuran] bertipe float32 pada rentang 0..1."""
     t = torch.as_tensor(np.asarray(X, dtype=np.float32))
-
-    # Normalkan dimensi jika belum (N,C,H,W)
-    if t.ndim == 2:
-        s = int(round(t.shape[1] ** 0.5))
-        t = t.reshape(len(t), 1, s, s)
-    elif t.ndim == 3:
+    if t.ndim == 3:
         t = t.unsqueeze(1)
     elif t.ndim == 4 and t.shape[-1] in (1, 3) and t.shape[1] not in (1, 3):
-        t = t.permute(0, 3, 1, 2)   # (N,H,W,C) -> (N,C,H,W)
-
+        t = t.permute(0, 3, 1, 2)
     if t.max() > 1.5:
         t = t / 255.0
+    if t.shape[-2] != ukuran or t.shape[-1] != ukuran:
+        t = F.interpolate(t, size=(ukuran, ukuran), mode="bilinear", align_corners=False)
+    return t.contiguous()
 
-    if t.shape[-2] != UKURAN or t.shape[-1] != UKURAN:
-        t = torch.nn.functional.interpolate(
-            t, size=(UKURAN, UKURAN), mode="bilinear", align_corners=False
-        )
-    return t
+
+def augmentasi_batch(xb: torch.Tensor, gen: torch.Generator, geser: int, flip: bool) -> torch.Tensor:
+    """Augmentasi hanya untuk data latih (skala 0..1): kecerahan/kontras, geser, opsional flip."""
+    B, _, H, W = xb.shape
+    kontras = torch.empty((B, 1, 1, 1)).uniform_(0.75, 1.25, generator=gen)
+    terang = torch.empty((B, 1, 1, 1)).uniform_(-0.10, 0.10, generator=gen)
+    xb = (xb * kontras + terang).clamp(0.0, 1.0)
+
+    if geser > 0:
+        xp = F.pad(xb, (geser, geser, geser, geser), mode="replicate")
+        dx = torch.randint(0, 2 * geser + 1, (B,), generator=gen)
+        dy = torch.randint(0, 2 * geser + 1, (B,), generator=gen)
+        xb = torch.stack([xp[i, :, dy[i]:dy[i] + H, dx[i]:dx[i] + W] for i in range(B)])
+
+    if flip:
+        mask = torch.rand((B,), generator=gen) < 0.5
+        if mask.any():
+            xb = xb.clone()
+            xb[mask] = torch.flip(xb[mask], dims=[3])
+    return xb
+
+
+@torch.no_grad()
+def prediksi(
+    model: nn.Module,
+    X_t: torch.Tensor,
+    rerata: torch.Tensor,
+    simpangan: torch.Tensor,
+    device: torch.device,
+    batch_size: int = 32,
+) -> np.ndarray:
+    model.eval()
+    hasil = []
+    for i in range(0, len(X_t), batch_size):
+        xb = ((X_t[i:i + batch_size] - rerata) / simpangan).to(device)
+        out = model(xb).cpu().numpy()
+        hasil.append(out)
+    return np.clip(np.concatenate(hasil, axis=0), 0.0, None).astype(np.float32)
+
+
+def hitung_metrik(y_benar: np.ndarray, y_pred: np.ndarray) -> tuple[np.ndarray, float, float, float, float]:
+    e = y_pred.astype(np.float64) - y_benar.astype(np.float64)
+    mae_kelas = np.abs(e).mean(axis=0)
+    mae = float(np.abs(e).mean())
+    rmse = float(np.sqrt((e ** 2).mean()))
+    ss_tot = float(((y_benar - y_benar.mean()) ** 2).sum())
+    r2 = float(1.0 - (e ** 2).sum() / ss_tot) if ss_tot > 0 else 0.0
+    bulat = np.clip(np.rint(y_pred), 0, None)
+    tepat = float((bulat == y_benar).all(axis=1).mean())
+    return mae_kelas, mae, rmse, r2, tepat
+
+
+def catat_riwayat(
+    a: argparse.Namespace,
+    kelas: list[str],
+    epoch_terbaik: int,
+    mae_kelas: np.ndarray,
+    mae: float,
+    rmse: float,
+    r2: float,
+    tepat: float,
+    durasi: float,
+    perangkat: str,
+) -> None:
+    berkas = FOLDER / "riwayat_latih.csv"
+    baris = {
+        "waktu": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "seed": a.seed,
+        "ukuran": a.ukuran,
+        "mode": a.mode,
+        "rnn_type": a.rnn_type,
+        "hidden_dim": a.hidden_dim,
+        "loss": a.loss,
+        "aug": not a.tanpa_aug,
+        "flip": a.flip and (not a.tanpa_aug),
+        "lr": a.lr,
+        "wd": a.wd,
+        "dropout": a.dropout,
+        "epoch_maks": a.epochs,
+        "epoch_terbaik": epoch_terbaik,
+        "val_mae": round(mae, 4),
+        "val_rmse": round(rmse, 4),
+        "val_r2": round(r2, 4),
+        "ketepatan_susunan": round(tepat, 4),
+        **{f"mae_{k.replace(' ', '_')}": round(float(v), 4) for k, v in zip(kelas, mae_kelas)},
+        "durasi_detik": round(durasi, 1),
+        "perangkat": perangkat,
+    }
+    baru = not berkas.exists()
+    with berkas.open("a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(baris))
+        if baru:
+            w.writeheader()
+        w.writerow(baris)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="CNN-LSTM Jalur RNN – Sprint 1")
-    ap.add_argument("--seed",       type=int,   default=1)
-    ap.add_argument("--epochs",     type=int,   default=5)
-    ap.add_argument("--batch-size", type=int,   default=8)
-    ap.add_argument("--lr",         type=float, default=1e-3)
-    ap.add_argument("--perangkat",  default="cpu laptop")
+    ap = argparse.ArgumentParser(description="CNN-RNN Jalur RNN - Sprint 2")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--final", action="store_true", help="HANYA sprint akhir: evaluasi data uji")
+    ap.add_argument("--ukuran", type=int, default=224, help="Resolusi input (mis. 96, 160, 224)")
+    ap.add_argument("--mode", choices=["strip", "petak2x2", "petak4x4"], default="strip")
+    ap.add_argument("--num-strips", type=int, default=8)
+    ap.add_argument("--rnn-type", choices=["lstm", "gru"], default="lstm")
+    ap.add_argument("--hidden-dim", type=int, default=64)
+    ap.add_argument("--dropout", type=float, default=0.3)
+    ap.add_argument("--loss", choices=["l1", "smooth_l1", "mse"], default="l1")
+    ap.add_argument("--epochs", type=int, default=40)
+    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--wd", type=float, default=1e-4)
+    ap.add_argument("--tanpa-aug", action="store_true")
+    ap.add_argument("--geser", type=int, default=8)
+    ap.add_argument("--flip", action="store_true", help="Uji flip horizontal pada augmentasi")
+    ap.add_argument("--sabar", type=int, default=15, help="Early stopping patience")
+    ap.add_argument("--maks-menit", type=float, default=18.0)
+    ap.add_argument("--perangkat", default=None)
     a = ap.parse_args()
 
-    # 1. Seed ──────────────────────────────────────────────────────────────────
-    torch.manual_seed(a.seed)
-    np.random.seed(a.seed)
+    atur_seed(a.seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    perangkat = a.perangkat or (f"cuda {torch.cuda.get_device_name(0)}" if torch.cuda.is_available() else "cpu laptop")
 
-    print("=" * 60)
-    print("   CNN-LSTM (JALUR RNN) – Sprint 1 – Seed", a.seed)
-    print("=" * 60)
+    print("=" * 64)
+    print(f"CNN-{a.rnn_type.upper()} (RNN) | seed={a.seed} | {a.ukuran}px | {a.mode} | loss={a.loss} | aug={not a.tanpa_aug}")
+    print("=" * 64)
 
-    # 2. Muat data primer via protokol tim ────────────────────────────────────
-    print("[1/4] Memuat data via src.protokol.data.muat() ...")
-    X_tr_raw, y_tr_raw, X_va_raw, y_va_raw, _, _ = protokol_data.muat()
+    X_tr_raw, y_tr_raw, X_va_raw, y_va_raw, X_te_raw, _ = protokol_data.muat()
+    X_tr_t = ke_nchw_float01(X_tr_raw, a.ukuran)
+    X_va_t = ke_nchw_float01(X_va_raw, a.ukuran)
+    X_te_t = ke_nchw_float01(X_te_raw, a.ukuran) if (a.final and X_te_raw is not None) else None
 
-    X_tr = np.asarray(X_tr_raw, dtype=np.float32)
-    y_tr = np.asarray(y_tr_raw, dtype=np.float32)   # (N, 8) regresi
-    X_va = np.asarray(X_va_raw, dtype=np.float32)
+    y_tr = np.asarray(y_tr_raw, dtype=np.float32)
     y_va = np.asarray(y_va_raw, dtype=np.float32)
+    y_tr_t = torch.from_numpy(y_tr)
 
-    print(f"   Train : X={X_tr.shape}  y={y_tr.shape}")
-    print(f"   Val   : X={X_va.shape}  y={y_va.shape}")
+    # Normalisasi per kanal dihitung HANYA dari data latih
+    rerata = X_tr_t.mean(dim=(0, 2, 3), keepdim=True)
+    simpangan = X_tr_t.std(dim=(0, 2, 3), keepdim=True) + 1e-6
 
-    X_tr_t = ke_tensor_X(X_tr)
-    X_va_t = ke_tensor_X(X_va)
-    y_tr_t = torch.as_tensor(y_tr)   # (N, 8) float
+    model = CNNLSTM(
+        num_classes=N_KELAS,
+        in_channels=X_tr_t.shape[1],
+        mode=a.mode,
+        num_strips=a.num_strips,
+        feature_dim=128,
+        hidden_dim=a.hidden_dim,
+        dropout=a.dropout,
+        rnn_type=a.rnn_type,
+        bidirectional=True,
+    ).to(device)
 
-    train_loader = DataLoader(
-        TensorDataset(X_tr_t, y_tr_t),
-        batch_size=a.batch_size,
-        shuffle=True,
-    )
+    if a.loss == "l1":
+        crit = nn.L1Loss()
+    elif a.loss == "smooth_l1":
+        crit = nn.SmoothL1Loss()
+    else:
+        crit = nn.MSELoss()
 
-    # 3. Inisialisasi model ───────────────────────────────────────────────────
-    device  = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    # CNNLSTM dari model.py kamu – outputnya N_KELAS = 8 (regresi)
-    model   = CNNLSTM(num_classes=N_KELAS).to(device)
-    crit    = nn.MSELoss()   # tugas REGRESI: MSE, bukan CrossEntropy
-    opt     = torch.optim.Adam(model.parameters(), lr=a.lr)
+    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epochs)
+    gen = torch.Generator().manual_seed(a.seed)
+    geser_skala = max(1, round(a.geser * a.ukuran / 224)) if a.geser > 0 else 0
 
-    # 4. Latih ────────────────────────────────────────────────────────────────
-    print(f"\n[2/4] Melatih pada {device}  ({a.epochs} epoch, batch {a.batch_size}) ...")
+    mae_terbaik = float("inf")
+    bobot_terbaik = copy.deepcopy(model.state_dict())
+    epoch_terbaik = 0
+    sabar = 0
+
     t0 = time.time()
-    for ep in range(a.epochs):
+    for ep in range(1, a.epochs + 1):
         model.train()
-        total = 0.0
-        for Xb, yb in train_loader:
-            Xb, yb = Xb.to(device), yb.to(device)
+        urut = torch.randperm(len(X_tr_t), generator=gen)
+        total_loss = 0.0
+        for i in range(0, len(urut), a.batch_size):
+            idx = urut[i:i + a.batch_size]
+            xb = X_tr_t[idx] if a.tanpa_aug else augmentasi_batch(X_tr_t[idx], gen, geser_skala, a.flip)
+            xb = ((xb - rerata) / simpangan).to(device)
+            yb = y_tr_t[idx].to(device)
+
             opt.zero_grad()
-            loss = crit(model(Xb), yb)
+            loss = crit(model(xb), yb)
             loss.backward()
             opt.step()
-            total += loss.item()
-        print(f"   Epoch [{ep+1}/{a.epochs}]  MSE-Loss: {total/len(train_loader):.4f}")
+            total_loss += loss.item() * len(idx)
+
+        sched.step()
+        p_va_ep = prediksi(model, X_va_t, rerata, simpangan, device)
+        val_mae_ep = float(np.abs(p_va_ep - y_va).mean())
+        print(f"epoch {ep:3d}/{a.epochs} | train_loss {total_loss / len(X_tr_t):.4f} | val_mae {val_mae_ep:.4f} | {time.time() - t0:.1f}s", flush=True)
+
+        if val_mae_ep < mae_terbaik:
+            mae_terbaik = val_mae_ep
+            bobot_terbaik = copy.deepcopy(model.state_dict())
+            epoch_terbaik = ep
+            sabar = 0
+        else:
+            sabar += 1
+
+        if sabar >= a.sabar:
+            print(f"[early stop] {a.sabar} epoch tanpa perbaikan val_mae.")
+            break
+        if (time.time() - t0) > a.maks_menit * 60:
+            print(f"[timeout] batas waktu {a.maks_menit} menit tercapai.")
+            break
 
     durasi = time.time() - t0
-    print(f"   Selesai dalam {durasi:.1f} detik.")
+    model.load_state_dict(bobot_terbaik)
+    torch.save(model.state_dict(), FOLDER / f"rnn_seed{a.seed}.pt")
 
-    # 5. Inferensi validasi ───────────────────────────────────────────────────
-    print("[3/4] Inferensi data validasi ...")
-    model.eval()
-    preds = []
-    with torch.no_grad():
-        for i in range(0, len(X_va_t), a.batch_size):
-            out = model(X_va_t[i : i + a.batch_size].to(device))
-            preds.append(out.cpu().numpy())
-    p_val = np.clip(np.concatenate(preds), 0, None)   # jumlah ≥ 0
+    p_val = prediksi(model, X_va_t, rerata, simpangan, device)
+    p_test = prediksi(model, X_te_t, rerata, simpangan, device) if X_te_t is not None else None
 
-    # 6. Simpan pred_val.npy & panggil evaluate resmi tim ────────────────────
-    print("[4/4] Simpan prediksi & panggil src.common.evaluate ...")
-    out_dir   = os.path.join(AKAR, "results", NIM)
-    os.makedirs(out_dir, exist_ok=True)
-    pred_file = os.path.join(out_dir, "pred_val.npy")
-    np.save(pred_file, p_val)
+    kelas = list(getattr(protokol_data, "KELAS_OBJEK", [f"k{i}" for i in range(N_KELAS)]))
+    mae_kelas, mae, rmse, r2, tepat = hitung_metrik(y_va, p_val)
 
-    subprocess.run(
-        [
-            sys.executable, "-m", "src.common.evaluate",
-            "--nim",       NIM,
-            "--model",     JALUR,
-            "--seed",      str(a.seed),
-            "--pred-val",  pred_file,
-            "--durasi",    f"{durasi:.1f}",
-            "--perangkat", a.perangkat,
-        ],
-        check=True,
-        cwd=AKAR,
-    )
+    print("\nMAE validasi per kelas:")
+    for nama, nilai in zip(kelas, mae_kelas):
+        print(f"  {nama:14s}: {nilai:.4f}")
+    print(f"val_mae: {mae:.4f} | val_rmse: {rmse:.4f} | val_r2: {r2:.4f} | ketepatan_susunan: {tepat:.4f} | epoch_terbaik: {epoch_terbaik}")
 
-    print("\n" + "=" * 60)
-    print("SUKSES! Cek results/123450085/metrics.json")
-    print("=" * 60)
+    catat_riwayat(a, kelas, epoch_terbaik, mae_kelas, mae, rmse, r2, tepat, durasi, perangkat)
+
+    out_dir = AKAR / "results" / NIM
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pred_val_path = out_dir / "pred_val.npy"
+    np.save(pred_val_path, p_val)
+
+    cmd = [
+        sys.executable, "-m", "src.common.evaluate",
+        "--nim", NIM,
+        "--model", JALUR,
+        "--seed", str(a.seed),
+        "--pred-val", str(pred_val_path),
+        "--durasi", f"{durasi:.1f}",
+        "--perangkat", perangkat,
+    ]
+    if p_test is not None:
+        pred_test_path = out_dir / "pred_test.npy"
+        np.save(pred_test_path, p_test)
+        cmd += ["--pred-test", str(pred_test_path)]
+
+    subprocess.run(cmd, check=True, cwd=AKAR)
 
 
 if __name__ == "__main__":
