@@ -1,6 +1,8 @@
 # Catatan Jalur CNN (NIM 123450007)
 
-Semua angka diambil dari `riwayat_latih.csv`, `results/123450007/metrics_seed*.json`, dan `alat/komparasi.py`. Data: `LIPATAN=0` (16 susunan latih / 384 citra, 4 susunan validasi / 96 citra, 10 susunan uji). Bagian 4 sampai 6 hanya memakai validasi. Data uji baru dipakai di bagian 7, untuk 3 seed konfigurasi akhir (`--final`), dan tidak dipakai untuk tuning.
+Data: `LIPATAN=0`, 16 susunan latih (384 citra) dan 4 susunan validasi (96 citra: S01, S12, S23, S29). Semua angka di catatan ini dari **validasi**, diambil dari `riwayat_latih.csv`, `results/123450007/metrics_seed*.json`, dan `alat/komparasi.py`. `data_hash`: `366c08fe1dd6031eb728073288512de8` (sama untuk ketiga seed).
+
+Catatan data uji: pada 4 Des, 3 seed konfigurasi akhir sempat dijalankan dengan `--final` karena salah instruksi. Konfigurasi sudah dikunci dari validasi sebelum itu, angka uji tidak dipakai untuk memilih atau menyetel model, dan prediksi uji sudah dikeluarkan dari repo. `metrics.json` ditulis ulang dari prediksi validasi yang sama dengan `alat/nilai_ulang_val.py`.
 
 ## 1. Arsitektur
 
@@ -29,16 +31,7 @@ Alasan: laju belajar adaptif per parameter membuat AdamW cepat konvergen tanpa p
 - Augmentasi data latih: kontras 0,7–1,3 dan kecerahan ±0,1 (meniru lampu 0 dan 255), geser acak ±8 piksel. Tanpa flip sesuai protokol.
 - Berhenti dini: 15 epoch tanpa perbaikan MAE validasi; bobot terbaik dipakai
 
-## 4. Patokan pembanding (validasi `LIPATAN=0`)
-
-| Tebakan | val_mae |
-|---|---|
-| Selalu nol untuk semua kelas | 0,219 |
-| Selalu rata-rata data latih | 0,469 |
-
-Validasi hanya berisi 4 susunan dengan 1 sampai 3 objek (S01, S12, S23, S29) dan tidak memuat botol maupun gelas, sehingga tebakan nol sudah menghasilkan MAE rendah. Karena itu MAE harus dibaca bersama ketepatan susunan dan MAE per kelas.
-
-## 5. Pencarian hyperparameter
+## 4. Temuan Sprint 1 dan penyempurnaan
 
 | Run | Konfigurasi | val_mae terbaik | Epoch terbaik | Ketepatan susunan | Waktu latih (s) |
 |---|---|---|---|---|---|
@@ -49,73 +42,77 @@ Validasi hanya berisi 4 susunan dengan 1 sampai 3 objek (S01, S12, S23, S29) dan
 
 \* Run 3 tidak sah: satu epoch tertahan sekitar 13 menit (laptop tidur atau CPU diperlambat), anggaran 18 menit habis saat MAE validasi masih turun.
 
-Run 1 diulang dengan seed yang sama dan menghasilkan angka identik (0,27716 pada epoch 10), sehingga pelatihan dapat direproduksi.
+Temuan Sprint 1: model cepat menghafal 16 susunan latih (loss latih turun ke 0,03 sementara MAE validasi tertahan). Penyempurnaan untuk Sprint 2: loss diganti L1 (run 4), yang menurunkan MAE validasi dari 0,277 ke 0,228 dan stabil di sepanjang pelatihan. L1 juga mengoptimalkan langsung MAE, metrik utama kasus.
 
-Model lebih kecil dengan regularisasi lebih kuat (run 2) mengurangi overfitting pada data latih (loss latih akhir 0,08 dibanding 0,03) tetapi tidak memperbaiki MAE validasi.
+## 5. Ablation Sprint 2 (pilihan pembimbing)
 
-Konfigurasi terpilih: run 4 (loss L1), karena MAE validasinya terendah dan kurvanya konsisten lebih rendah sepanjang pelatihan (sekitar 0,23–0,28, dibanding 0,28–0,35 pada MSE), bukan hanya pada satu epoch. L1 juga mengoptimalkan langsung MAE, metrik utama kasus.
+Satu seed (seed 1) per varian.
 
-## 6. Ablation
+| Ablation | Varian | MAE val | MAE kunci | MAE spidol | Ketepatan susunan |
+|---|---|---|---|---|---|
+| 1. Resolusi (utama) | R0: masukan diperkecil ke 112 × 112 (`--resolusi 112`) | 0,247 | 0,529 | 0,281 | 0 |
+| | **R1: 224 × 224 (konfigurasi akhir)** | **0,228** | 0,549 | 0,318 | 0 |
+| 2. Augmentasi (utama) | A0: tanpa augmentasi (`--tanpa-aug`) | 0,280 | 0,553 | 0,321 | 0 |
+| | A1: geser ±8 piksel, kecerahan dan kontras | 0,277 | 0,596 | 0,233 | 0 |
+| 5. Non-DL vs CNN | Non-DL: histogram warna + HOG + Random Forest | 0,281 | 0,499 | 0,251 | 0 |
+| | **CNN (konfigurasi akhir)** | **0,228** | 0,549 | 0,318 | 0 |
+| Tambahan: loss | MSE | 0,277 | 0,596 | 0,233 | 0 |
+| | **L1 (konfigurasi akhir)** | **0,228** | 0,549 | 0,318 | 0 |
 
-| Varian | Perintah | val_mae | Ketepatan susunan |
+Kesimpulan:
+
+1. **Resolusi:** 224 menurunkan MAE keseluruhan (0,228 dibanding 0,247), tetapi tidak memperbaiki kunci dan spidol, jadi ukuran citra bukan penghambat utama objek kecil pada data ini.
+2. **Augmentasi:** pada 16 susunan latih, augmentasi tidak mengubah MAE keseluruhan secara terukur (0,277 dibanding 0,280), dengan efek per kelas yang bercampur (spidol membaik, kunci memburuk).
+3. **Non-DL vs CNN:** CNN lebih baik sekitar 0,05 MAE dan sekitar 11 kali lebih cepat (8 ms dibanding 93 ms), tetapi Non-DL lebih baik pada kunci.
+4. **MAE per kelas vs ketepatan susunan:** ketepatan susunan 0 pada semua varian, jadi tidak ada klaim purwarupa akurat hanya dari MAE.
+
+Catatan varian:
+
+- Pilihan pembimbing menyebut R0 = 96 px untuk Sprint 1, tetapi protokol tim sejak Sprint 1 memakai 224 px. Karena itu resolusi dibandingkan dengan memperkecil masukan ke 112 px di dalam model. Resolusi di atas 224 atau petak 2 × 2 butuh crop ulang dari citra mentah di `data.py` yang sudah dibekukan, jadi tidak dijalankan.
+- A1 tim tidak memakai balik horizontal karena protokol kasus menghindari augmentasi flip.
+- Ablation augmentasi dijalankan pada konfigurasi MSE (Sprint 1); ablation resolusi dan Non-DL vs CNN pada konfigurasi akhir L1.
+
+## 6. Konfigurasi akhir, 3 seed (validasi)
+
+Loss L1, lebar 32, dropout 0,3, AdamW lr 1e-3, weight decay 1e-4, augmentasi A1, resolusi 224.
+
+| Seed | MAE val | Ketepatan susunan val |
+|---|---|---|
+| 1 | 0,2278 | 0 |
+| 2 | 0,2414 | 0 |
+| 3 | 0,2342 | 0 |
+| Rata-rata ± simpangan | **0,234 ± 0,007** | **0,000 ± 0,000** |
+
+Durasi latih 964 ± 133 detik per seed di CPU laptop.
+
+Patokan validasi: tebak nol 0,219, tebak rata-rata data latih 0,469. CNN belum mengalahkan tebak nol di validasi.
+
+## 7. MAE per kelas (validasi)
+
+| Kelas | CNN (3 seed) | Non-DL (seed 1) | Tebak nol |
 |---|---|---|---|
-| Konfigurasi terpilih (L1, augmentasi) | `--seed 1` | 0,2278 | 0 |
-| Loss MSE (bukan L1) | `--seed 1 --loss mse` | 0,2772 | 0 |
-| Tanpa augmentasi (MSE) | `--seed 1 --loss mse --tanpa-aug` | 0,2796 | 0 |
+| Botol | 0,146 | 0,192 | 0,000 |
+| Gelas | 0,006 | 0,019 | 0,000 |
+| Kotak pensil | 0,259 | 0,256 | 0,250 |
+| Kunci | 0,590 | 0,499 | 0,500 |
+| Spidol | 0,279 | 0,251 | 0,250 |
+| Gunting | 0,267 | 0,334 | 0,250 |
+| Ponsel | 0,084 | 0,348 | 0,250 |
+| Buku | 0,246 | 0,350 | 0,250 |
 
-MAE validasi per kelas:
+CNN jelas mengenali ponsel (0,084 dibanding tebak nol 0,250). Kunci adalah kelas tersulit untuk semua model. Validasi tidak memuat botol dan gelas, jadi MAE kedua kelas itu hanya mengukur tebakan palsu.
 
-| Kelas | L1 (terpilih) | MSE | MSE tanpa augmentasi | Tebak nol |
-|---|---|---|---|---|
-| Botol | 0,101 | 0,307 | 0,159 | 0,000 |
-| Gelas | 0,007 | 0,035 | 0,051 | 0,000 |
-| Kotak pensil | 0,254 | 0,278 | 0,278 | 0,250 |
-| Kunci | 0,549 | 0,596 | 0,553 | 0,500 |
-| Spidol | 0,318 | 0,233 | 0,321 | 0,250 |
-| Gunting | 0,293 | 0,315 | 0,406 | 0,250 |
-| Ponsel | 0,073 | 0,171 | 0,186 | 0,250 |
-| Buku | 0,228 | 0,283 | 0,285 | 0,250 |
+## 8. Ukuran dan latensi
 
-Kesimpulan:
+| Model | Berkas | Ukuran (KB) | Latensi median (ms) |
+|---|---|---|---|
+| CNN | `models/123450007/model.onnx` | 1736 | 8,17 (p90 12,68) |
+| Non-DL | `rf_seed1.joblib` (bukan ONNX) | 1191 | 92,87 |
 
-- Augmentasi tidak memberi perbedaan terukur pada validasi (0,2772 dibanding 0,2796); selisih ini masih dalam rentang naik-turun validasi 4 susunan. Tanpa augmentasi, loss latih turun lebih rendah (0,017), tanda model lebih menghafal.
-- Loss L1 menurunkan MAE validasi paling besar (0,2772 menjadi 0,2278). Pada ponsel dan buku model L1 lebih baik dari tebakan nol, tanda ada pola yang dipelajari.
-- Tidak ada konfigurasi yang mencapai ketepatan susunan di atas 0 atau mengalahkan tebakan nol secara keseluruhan (0,219). Kunci adalah kelas tersulit di semua konfigurasi; dugaan awal karena ukurannya paling kecil pada citra 224 × 224 (perlu dicek pada `alat/contoh_crop.png`).
-- Dengan hanya 16 susunan latih, CNN dari nol belum cukup untuk belajar menghitung secara andal. Hasil ini menjadi patokan bagi jalur transfer learning.
+Diukur di CPU laptop Devyna, satu citra per panggilan. Angka resmi untuk tabel tim diukur di satu laptop yang sama untuk semua jalur (`reports/ukuran_latensi_onnx.md`).
 
-## 7. Hasil 3 seed (konfigurasi akhir)
+## 9. Keterbatasan
 
-Konfigurasi akhir: run 4 (loss L1, lebar 32, dropout 0,3, AdamW lr 1e-3, wd 1e-4, augmentasi). Dijalankan dengan `--final` untuk seed 1, 2, 3.
-
-| Seed | MAE validasi | MAE uji |
-|---|---|---|
-| 1 | 0,2278 | 0,4616 |
-| 2 | 0,2414 | 0,5242 |
-| 3 | 0,2342 | 0,4959 |
-| Rata-rata ± simpangan | 0,234 ± 0,007 | 0,494 ± 0,031 |
-
-Ketepatan susunan uji: 0,001 ± 0,002. Durasi latih: 964 ± 133 detik per seed (CPU laptop).
-
-Patokan pada data uji: tebak nol 0,525, tebak rata-rata data latih 0,559.
-
-MAE uji per kelas (rata-rata 3 seed):
-
-| Kelas | CNN | Tebak nol |
-|---|---|---|
-| Botol | 0,597 | 0,498 |
-| Gelas | 0,563 | 0,602 |
-| Kotak pensil | 0,406 | 0,402 |
-| Kunci | 0,376 | 0,303 |
-| Spidol | 0,797 | 0,900 |
-| Gunting | 0,593 | 0,598 |
-| Ponsel | 0,301 | 0,398 |
-| Buku | 0,319 | 0,498 |
-
-ONNX: `models/123450007/model.onnx`, 1736 KB, latensi median 8,17 ms (p90 12,68 ms) per citra di CPU laptop Devyna. Angka latensi resmi untuk tabel komparasi diukur di satu laptop yang sama untuk semua jalur (`reports/ukuran_latensi_onnx.md`).
-
-Kesimpulan:
-
-- Di data uji, CNN sedikit lebih baik dari tebakan nol (0,494 dibanding 0,525), selisihnya sekitar satu simpangan antar seed. Di validasi CNN masih kalah (0,234 dibanding 0,219) karena susunan validasi hanya berisi 1 sampai 3 objek, sehingga tebakan nol sudah rendah.
-- Keunggulan terutama di ponsel, buku, dan spidol. CNN lebih buruk dari tebakan nol di botol dan kunci.
-- Ketepatan susunan hampir nol: CNN belum bisa menghitung kedelapan kelas sekaligus dengan tepat.
-- Simpangan antar seed cukup besar (0,031), tanda model sensitif terhadap inisialisasi karena data latih hanya 16 susunan.
+- Data latih hanya 16 susunan; validasi hanya 4 susunan sehingga MAE validasi naik-turun dan simpangan antar seed cukup besar.
+- Validasi tidak memuat botol dan gelas.
+- Ablation satu seed; selisih kecil antarvarian bisa masih dalam rentang derau.

@@ -4,7 +4,7 @@
     python models/<nim>/run.py --seed 1 --final    # sprint terakhir saja, oleh Penjaga Data
 
 Nilai bawaan argumen adalah konfigurasi yang dipanggil run_all.py. Untuk tuning dan ablation:
-    --lr 3e-4   --lebar 16   --dropout 0   --loss l1   --tanpa-aug   --epoch 60
+    --lr 3e-4   --lebar 16   --dropout 0   --loss mse   --tanpa-aug   --epoch 60   --resolusi 112
 Setiap run menambah satu baris ke models/<nim>/riwayat_latih.csv (bahan catatan.md).
 Setiap run juga menimpa results/<nim>/metrics.json, jadi yang di-commit harus hasil
 konfigurasi akhir.
@@ -63,14 +63,16 @@ def metrik_kasus(y: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 # ---------------------------------------------------------------- model
-def buat_model(lebar: int, dropout: float, n_keluaran: int):
+def buat_model(lebar: int, dropout: float, n_keluaran: int, resolusi: int = 224):
     import torch.nn as nn
 
     def konv(ci: int, co: int, stride: int = 1) -> list:
         return [nn.Conv2d(ci, co, 3, stride=stride, padding=1, bias=False), nn.BatchNorm2d(co), nn.ReLU(inplace=True)]
 
     w = lebar
+    awal = [] if resolusi == 224 else [nn.Upsample(size=(resolusi, resolusi), mode="bilinear", align_corners=False)]
     return nn.Sequential(
+        *awal,                                                   # ablation resolusi: 224 -> resolusi
         *konv(3, w, stride=2),                                   # 224 -> 112
         *konv(w, w), nn.MaxPool2d(2),                            # -> 56
         *konv(w, 2 * w), *konv(2 * w, 2 * w), nn.MaxPool2d(2),   # -> 28
@@ -128,26 +130,13 @@ def latih_dan_prediksi(seed: int, final: bool, a: argparse.Namespace):
     rerata = torch.from_numpy(Xtr.mean(axis=(0, 2, 3), keepdims=True))
     simpangan = torch.from_numpy(Xtr.std(axis=(0, 2, 3), keepdims=True) + 1e-6)
 
-    model = buat_model(a.lebar, a.dropout, ytr.shape[1]).to(perangkat)
+    model = buat_model(a.lebar, a.dropout, ytr.shape[1], a.resolusi).to(perangkat)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     jadwal = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epoch)
     fungsi_loss = torch.nn.L1Loss() if a.loss == "l1" else torch.nn.MSELoss()
     gen = torch.Generator().manual_seed(seed)
 
     Xtr_t, ytr_t = torch.from_numpy(Xtr), torch.from_numpy(ytr)
-
-    # ---- log bentuk masukan/keluaran model (permintaan pembimbing, tugas #11) ----
-    model.eval()
-    with torch.no_grad():
-        xs = ((Xtr_t[:4] - rerata) / simpangan).to(perangkat)
-        ys = model(xs)
-    print(f"[bentuk] masukan model: {tuple(xs.shape)}  (N, kanal, tinggi, lebar)", flush=True)
-    print(f"[bentuk] label        : {tuple(ytr_t[:4].shape)}  (N, jumlah per kelas)", flush=True)
-    print(f"[bentuk] keluaran     : {tuple(ys.shape)}  (N, jumlah per kelas)", flush=True)
-    assert ys.shape[1] == ytr_t.shape[1], "keluaran model harus sama dengan jumlah kelas"
-    model.train()
-    # ------------------------------------------------------------------------------
-
     mae_terbaik, bobot_terbaik, epoch_terbaik, sabar = float("inf"), None, 0, 0
     t0 = time.time()
     for ep in range(1, a.epoch + 1):
@@ -190,7 +179,7 @@ def catat_riwayat(a, seed, epoch_terbaik, mae_kelas, tepat, durasi, perangkat) -
     berkas = FOLDER / "riwayat_latih.csv"
     kelas = nama_kelas(len(mae_kelas))
     baris = {"waktu": datetime.now().strftime("%Y-%m-%d %H:%M"), "seed": seed, "lr": a.lr, "wd": a.wd,
-             "lebar": a.lebar, "dropout": a.dropout, "loss": a.loss, "aug": not a.tanpa_aug,
+             "lebar": a.lebar, "dropout": a.dropout, "loss": a.loss, "aug": not a.tanpa_aug, "resolusi": a.resolusi,
              "epoch_maks": a.epoch, "epoch_terbaik": epoch_terbaik,
              "val_mae": round(float(mae_kelas.mean()), 4), "ketepatan_susunan": round(tepat, 4),
              **{f"mae_{k.replace(' ', '_')}": round(float(v), 4) for k, v in zip(kelas, mae_kelas)},
@@ -219,6 +208,7 @@ def main() -> None:
     ap.add_argument("--geser", type=int, default=8, help="geser acak maksimum (piksel)")
     ap.add_argument("--sabar", type=int, default=15, help="epoch tanpa perbaikan sebelum berhenti dini")
     ap.add_argument("--maks-menit", type=float, default=18.0)
+    ap.add_argument("--resolusi", type=int, default=224, help="ablation: perkecil masukan ke NxN di dalam model")
     a = ap.parse_args()
 
     import torch

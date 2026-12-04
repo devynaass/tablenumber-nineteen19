@@ -50,6 +50,8 @@ def ringkas(nilai: list[float], angka: int = 3) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--nama", nargs="*", default=[], help="label jalur, mis. 123450007=CNN")
+    ap.add_argument("--uji", action="store_true",
+                    help="sertakan data uji: HANYA untuk evaluasi final oleh Penjaga Data, bukan Sprint 2")
     a = ap.parse_args()
     nama = dict(x.split("=", 1) for x in a.nama)
 
@@ -62,7 +64,7 @@ def main() -> None:
     patokan = {"tebak nol": np.zeros(8, np.float32), "tebak rata-rata latih": ytr.mean(0)}
     for label, v in patokan.items():
         r = {"val": [metrik(yva, np.tile(v, (len(yva), 1)))]}
-        if yte is not None:
+        if a.uji and yte is not None:
             r["test"] = [metrik(yte, np.tile(v, (len(yte), 1)))]
         baris.append((f"Patokan: {label}", "-", r, {}))
 
@@ -81,7 +83,7 @@ def main() -> None:
         for s in sorted(seed_val):
             r["val"].append(metrik(yva, np.load(seed_val[s])))
             f_test = folder / f"pred_test_seed{s}.npy"
-            if yte is not None and f_test.exists():
+            if a.uji and yte is not None and f_test.exists():
                 r["test"].append(metrik(yte, np.load(f_test)))
             f_m = folder / f"metrics_seed{s}.json"
             if f_m.exists():
@@ -102,14 +104,16 @@ def main() -> None:
     md = [f"# Komparasi Tim 19\n",
           f"Data {bagian} `LIPATAN={getattr(data, 'INFO_SPLIT', {}).get('lipatan', 0)}`. "
           f"Angka: rata-rata ± simpangan baku antar seed. Dibangkitkan `alat/komparasi.py`.\n",
-          f"| Jalur | Folder | Seed | MAE {bagian} | Ketepatan susunan {bagian} | MAE validasi | ONNX (KB) | Latensi (ms) | Durasi latih (s) |",
-          "|---|---|---|---|---|---|---|---|---|"]
+          f"| Jalur | Folder | Seed | MAE {bagian} | Ketepatan susunan {bagian} |" + (" MAE validasi |" if ada_uji else "")
+          + " ONNX (KB) | Latensi (ms) | Durasi latih (s) |",
+          "|---|---|---|---|---|" + ("---|" if ada_uji else "") + "---|---|---|"]
     csv_baris = []
     for label, folder, r, info in baris:
         uji = r.get(kunci, [])
         onnx = info.get("onnx", {})
         md.append(f"| {label} | {folder} | {len(r.get('seed', [])) or '-'} | {ringkas([m['mae'] for m in uji])} | "
-                  f"{ringkas([m['tepat'] for m in uji])} | {ringkas([m['mae'] for m in r['val']])} | "
+                  f"{ringkas([m['tepat'] for m in uji])} | "
+                  + (f"{ringkas([m['mae'] for m in r['val']])} | " if ada_uji else "") +
                   f"{onnx.get('ukuran_kb', '-')} | {onnx.get('latensi_ms_median', '-')} | "
                   f"{ringkas(info.get('durasi', []), 0) if info.get('durasi') else '-'} |")
         mk = np.mean([m["mae_kelas"] for m in uji], axis=0) if uji else [np.nan] * 8
