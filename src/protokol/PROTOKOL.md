@@ -34,7 +34,7 @@ Target model berupa vektor 8 dimensi (`float32 [N, 8]`) dengan urutan indeks bak
 | Sumber citra | Kamera (`data/raw/kamera/`) |
 | Resolusi awal | 1280 × 720 piksel |
 | Interval pengambilan | 0,5 detik |
-| Area pemrosesan (`CROP_A3`) | Area meja A3 pada koordinat piksel `(kiri, atas, kanan, bawah) = [ISI_4_ANGKA_CROP_A3]` |
+| Area pemrosesan (`CROP_A3`) | Area meja A3 pada koordinat piksel `(kiri, atas, kanan, bawah) = [173, 116, 611, 355]` |
 | Ukuran citra masukan | 224 × 224 piksel (`[3, 224, 224]`, `float32` skala `0..1`) |
 | Periode awal yang dibuang | 1 detik pertama setiap kondisi ($t\_mulai\_host + 1.0 \le t\_host \le t\_selesai\_host$) |
 | Format label | Diekstrak dari kolom `susunan` pada `label.csv` |
@@ -90,10 +90,31 @@ Data uji hanya dievaluasi satu kali oleh Penjaga Data pada sprint terakhir mengg
 - Seed pelatihan mengikuti seed yang ditentukan pada setiap eksperimen; seed pembagian data dikunci pada `2026`.
 - Perangkat komputasi dicatat dalam hasil evaluasi dan durasi pelatihan dicatat dalam `metrics.json` menggunakan format keluaran standar Workbench.
 
-## 10. Persetujuan dan Pembekuan Protokol
+## 10. Persetujuan dan Pembekuan Protokol Sprint 1
 
-Disetujui pembimbing pada: [diisi setelah persetujuan]
+- **Status & Evaluasi Sprint 1:** L1 (data bersih dan menjawab pertanyaan; label susunan bersih dengan koreksi `S27`).
+- **Tautan Pull Request Sprint 1:** `https://github.com/devynaass/tablenumber-nineteen19/pull/18` & `https://github.com/devynaass/tablenumber-nineteen19/pull/21`
+- **`data_hash` resmi tim (`evaluate.py`):** `366c08fe1dd6031eb728073288512de8`
 
-Tautan Pull Request: [diisi setelah PR dibuat]
+## 11. Protokol Sprint 2 (Dibekukan)
 
-`data_hash` saat dibekukan: [diisi dari data/MANIFEST.json]
+### A. Aturan Pembekuan dari Sprint 1
+Seluruh protokol pemisahan data, pemotongan jendela waktu, dan normalisasi dari Sprint 1 dibekukan agar seluruh eksperimen *ablation* ($\ge 2$ varian) dan evaluasi 3 *seed* pada Sprint 2 dapat dibandingkan secara adil:
+
+1. **Dataset Tetap (Tanpa Pengambilan Data Ulang):** Sprint 2 menggunakan data sesi `sesi-20261116-165743` (120 kondisi, 30 susunan) apa adanya beserta `KOREKSI_LABEL = {"S27": {"ponsel": 1.0}}`. Tidak ada pengambilan data baru.
+2. **Pemisahan Data Terkunci (`SEED_SPLIT = 2026`, `LIPATAN = 0`):**
+   - **Data latih:** 16 susunan (384 sampel).
+   - **Data validasi:** 4 susunan (96 sampel) — menjadi acuan utama seleksi konfigurasi *ablation* dan pelaporan rata-rata $\pm$ simpangan baku dari 3 *seed*.
+   - **Data uji (`--final`):** 10 susunan (241 sampel) — **tetap tertutup dan tidak disentuh** (`n_test = 0` pada `metrics.json`) selama seluruh rangkaian eksperimen *ablation* Sprint 2 berlangsung.
+3. **Normalisasi & Prapemrosesan:** Statistik normalisasi hanya dihitung dari **16 susunan data latih**. Pembuangan 1 detik awal tiap kondisi ($t\_mulai\_host + 1.0$) serta pemotongan ROI area meja `CROP_A3 = [173, 116, 611, 355]` untuk membuang pengecoh tepi dipertahankan.
+4. **Keseragaman `data_hash`:** Seluruh anggota tim wajib menggunakan `data_hash` resmi yang sama, yaitu **`366c08fe1dd6031eb728073288512de8`** (keluaran `manifest.data_hash(f"split:{split.SEED_SPLIT}".encode())`).
+
+### B. Perubahan dan Aturan Eksperimen pada Sprint 2
+1. **Fokus Penyempurnaan:** Menangani isu utama dari catatan pembimbing Sprint 1, khususnya rendahnya akurasi prediksi pada objek berukuran kecil (`kunci`, `spidol`) dan ketepatan susunan (*exact match*) pada keterbatasan 16 susunan latih.
+2. **Pencatatan Perubahan Protokol akibat *Ablation*:** Setiap perubahan parameter protokol yang diuji pada eksperimen *ablation* (misalnya pengetatan batas koordinat ROI `CROP_A3` untuk mengurangi pengecoh tepi lebih lanjut, variasi resolusi masukan, atau perubahan fungsi *loss* khusus objek kecil) **wajib dicatat secara eksplisit** pada tabel di bawah ini sebelum hasil *ablation* diklaim:
+
+| ID / Model | Parameter Protokol yang Diubah (Ablation) | Nilai Baseline (Sprint 1) | Nilai Eksperimen (Sprint 2) | Alasan Perubahan |
+| :--- | :--- | :--- | :--- | :--- |
+| *Baseline Tim* | Tidak ada perubahan protokol | `CROP_A3 = [173, 116, 611, 355]`, `1.0s` awal dibuang | Tetap sama (dibekukan) | Acuan pembandingan adil antar-model |
+
+3. **Evaluasi Akhir (`--final`):** Data uji (10 susunan) hanya dievaluasi satu kali di akhir setelah konfigurasi terbaik dan 3 *seed* selesai divalidasi pada 4 susunan validasi.
