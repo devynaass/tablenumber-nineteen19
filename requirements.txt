@@ -1,3 +1,11 @@
 numpy>=1.26
 torch>=2.2
 torchvision>=0.17
+pandas
+pillow
+onnx
+onnxruntime
+scikit-learn
+scikit-image
+joblib
+opencv-python
