@@ -100,7 +100,7 @@ def main() -> None:
     bagian = "uji" if ada_uji else "validasi"
     kunci = "test" if ada_uji else "val"
     md = [f"# Komparasi Tim 19\n",
-          f"Data {bagian} `LIPATAN={data.INFO_SPLIT.get('lipatan', 0)}`. "
+          f"Data {bagian} `LIPATAN={getattr(data, 'INFO_SPLIT', {}).get('lipatan', 0)}`. "
           f"Angka: rata-rata ± simpangan baku antar seed. Dibangkitkan `alat/komparasi.py`.\n",
           f"| Jalur | Folder | Seed | MAE {bagian} | Ketepatan susunan {bagian} | MAE validasi | ONNX (KB) | Latensi (ms) | Durasi latih (s) |",
           "|---|---|---|---|---|---|---|---|---|"]
@@ -131,8 +131,8 @@ def main() -> None:
     if len(hash_terlihat) > 1:
         md.append("\n**PERINGATAN: `data_hash` tidak sama antar hasil:**\n")
         md += [f"- `{h}`: {', '.join(v)}" for h, v in hash_terlihat.items()]
-    md.append(f"\nSusunan uji: {' '.join(data.INFO_SPLIT.get('uji', []))}  \n"
-              f"Susunan validasi: {' '.join(data.INFO_SPLIT.get('val', []))}")
+    md.append(f"\nSusunan uji: {' '.join(getattr(data, 'INFO_SPLIT', {}).get('uji', []))}  \n"
+              f"Susunan validasi: {' '.join(getattr(data, 'INFO_SPLIT', {}).get('val', []))}")
 
     out = AKAR / "reports"
     out.mkdir(exist_ok=True)

@@ -1,0 +1,17 @@
+{
+  "metrik": {
+    "val_rmse": 0.471716,
+    "val_mae": 0.241445,
+    "val_r2": -0.302035,
+    "test_rmse": 0.726689,
+    "test_mae": 0.524236,
+    "test_r2": -0.412495
+  },
+  "seed": 2,
+  "data_hash": "366c08fe1dd6031eb728073288512de8",
+  "perangkat": "cpu laptop",
+  "model": "cnn",
+  "n_val": 96,
+  "n_test": 241,
+  "durasi_detik": 925.8
+}

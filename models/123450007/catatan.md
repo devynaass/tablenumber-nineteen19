@@ -1,6 +1,6 @@
 # Catatan Jalur CNN (NIM 123450007)
 
-Semua angka diambil dari `riwayat_latih.csv` dan log pelatihan. Data: `LIPATAN=0` (16 susunan latih / 384 citra, 4 susunan validasi / 96 citra). Data uji belum disentuh.
+Semua angka diambil dari `riwayat_latih.csv`, `results/123450007/metrics_seed*.json`, dan `alat/komparasi.py`. Data: `LIPATAN=0` (16 susunan latih / 384 citra, 4 susunan validasi / 96 citra, 10 susunan uji). Bagian 4 sampai 6 hanya memakai validasi. Data uji baru dipakai di bagian 7, untuk 3 seed konfigurasi akhir (`--final`), dan tidak dipakai untuk tuning.
 
 ## 1. Arsitektur
 
@@ -85,19 +85,37 @@ Kesimpulan:
 
 ## 7. Hasil 3 seed (konfigurasi akhir)
 
-Dijalankan pada Sprint 2:
+Konfigurasi akhir: run 4 (loss L1, lebar 32, dropout 0,3, AdamW lr 1e-3, wd 1e-4, augmentasi). Dijalankan dengan `--final` untuk seed 1, 2, 3.
 
-```
-python models/123450007/run.py --seed 1
-python models/123450007/run.py --seed 2
-python models/123450007/run.py --seed 3
-```
+| Seed | MAE validasi | MAE uji |
+|---|---|---|
+| 1 | 0,2278 | 0,4616 |
+| 2 | 0,2414 | 0,5242 |
+| 3 | 0,2342 | 0,4959 |
+| Rata-rata ± simpangan | 0,234 ± 0,007 | 0,494 ± 0,031 |
 
-| Seed | val_mae | Ketepatan susunan | Durasi (s) |
-|---|---|---|---|
-| 1 | 0,2278 | 0 | |
-| 2 | | | |
-| 3 | | | |
-| Rata-rata ± simpangan | | | |
+Ketepatan susunan uji: 0,001 ± 0,002. Durasi latih: 964 ± 133 detik per seed (CPU laptop).
 
-Ukuran ONNX (KB) dan latensi (ms) di laptop meja: [isi pada Sprint 2]
+Patokan pada data uji: tebak nol 0,525, tebak rata-rata data latih 0,559.
+
+MAE uji per kelas (rata-rata 3 seed):
+
+| Kelas | CNN | Tebak nol |
+|---|---|---|
+| Botol | 0,597 | 0,498 |
+| Gelas | 0,563 | 0,602 |
+| Kotak pensil | 0,406 | 0,402 |
+| Kunci | 0,376 | 0,303 |
+| Spidol | 0,797 | 0,900 |
+| Gunting | 0,593 | 0,598 |
+| Ponsel | 0,301 | 0,398 |
+| Buku | 0,319 | 0,498 |
+
+ONNX: `models/123450007/model.onnx`, 1736 KB, latensi median 8,17 ms (p90 12,68 ms) per citra di CPU laptop Devyna. Angka latensi resmi untuk tabel komparasi diukur di satu laptop yang sama untuk semua jalur (`reports/ukuran_latensi_onnx.md`).
+
+Kesimpulan:
+
+- Di data uji, CNN sedikit lebih baik dari tebakan nol (0,494 dibanding 0,525), selisihnya sekitar satu simpangan antar seed. Di validasi CNN masih kalah (0,234 dibanding 0,219) karena susunan validasi hanya berisi 1 sampai 3 objek, sehingga tebakan nol sudah rendah.
+- Keunggulan terutama di ponsel, buku, dan spidol. CNN lebih buruk dari tebakan nol di botol dan kunci.
+- Ketepatan susunan hampir nol: CNN belum bisa menghitung kedelapan kelas sekaligus dengan tepat.
+- Simpangan antar seed cukup besar (0,031), tanda model sensitif terhadap inisialisasi karena data latih hanya 16 susunan.
