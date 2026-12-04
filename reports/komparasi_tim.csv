@@ -1,0 +1,4 @@
+jalur,folder,n_seed,mae_test,ketepatan_test,mae_val,mae_test_botol,mae_test_gelas,mae_test_kotak_pensil,mae_test_kunci,mae_test_spidol,mae_test_gunting,mae_test_ponsel,mae_test_buku,onnx_kb,latensi_ms
+Patokan: tebak nol,-,0,0.5248962640762329,0.0,0.21875,0.4979,0.6017,0.4025,0.3029,0.9004,0.5975,0.3983,0.4979,,
+Patokan: tebak rata-rata latih,-,0,0.5593555569648743,0.0,0.46875,0.4997,0.5254,0.4512,0.5,0.6992,0.6001,0.5996,0.5996,,
+CNN,123450007,3,0.49389955401420593,0.0013831258644536654,0.23448473711808523,0.5967,0.5629,0.4061,0.3763,0.7965,0.5927,0.3008,0.3193,,
