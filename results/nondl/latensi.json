@@ -1,0 +1,7 @@
+{
+  "ukuran_kb": 1191.0,
+  "latensi_ms_median": 88.03,
+  "latensi_ms_p90": 96.07,
+  "n": 30,
+  "catatan": "bukan ONNX"
+}
