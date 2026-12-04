@@ -11,3 +11,5 @@ __pycache__/
 # prediksi boleh di-commit (kecil); checkpoint model tidak
 
 *.joblib
+
+cek_crop/
