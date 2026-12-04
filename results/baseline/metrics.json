@@ -1,8 +1,8 @@
 {
   "metrik": {
-    "val_rmse": 0.410096,
-    "val_mae": 0.294436,
-    "val_r2": 0.015916
+    "val_rmse": 0.430095,
+    "val_mae": 0.281109,
+    "val_r2": -0.082405
   },
   "seed": 1,
   "data_hash": "366c08fe1dd6031eb728073288512de8",
@@ -10,5 +10,5 @@
   "model": "baseline",
   "n_val": 96,
   "n_test": 0,
-  "durasi_detik": 7.0
+  "durasi_detik": 10.9
 }
