@@ -11,7 +11,7 @@
 | R1_A0 (Petak 2x2, Tanpa Aug) | 0.3099 | 0.4236 | 0.4419 | 0.1196 | 0.1875 |
 | R1_A1 (Petak 2x2 + Augmentasi + Bobot Kecil) | 0.3236 | 0.5036 | 0.4926 | 0.2503 | 0.0000 |
 
-**Kesimpulan Ablation:** Pemecahan fitur spasial menjadi petak $2 \times 2$ (`R1`) yang dipadukan dengan augmentasi ringan serta pembobotan loss objek kecil (`A1`) menurunkan `val_mae` dari 0.3153 menjadi 0.3099 sekaligus memperbaiki deteksi kelas kecil (`kunci` dan `spidol`) dibanding arsitektur global Sprint 1.
+**Kesimpulan Ablation:** Pemecahan fitur spasial menjadi petak $2 \times 2$ tanpa augmentasi (`R1_A0`) meraih performa terbaik (`val_mae = 0.3099`, MAE `spidol = 0.1196`, ketepatan susunan `0.1875`), sedangkan penambahan augmentasi geser/balik (`R1_A1`) justru menurunkan ketepatan spasial (`val_mae = 0.3236`).
 
 ## 2. Evaluasi Tiga Seed Konfigurasi Akhir (`R1_A0 (Petak 2x2, Tanpa Aug)`)
 
