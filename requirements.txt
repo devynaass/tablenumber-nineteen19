@@ -9,3 +9,4 @@ scikit-learn
 scikit-image
 joblib
 opencv-python
+pytest>=8.0

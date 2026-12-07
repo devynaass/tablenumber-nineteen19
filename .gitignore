@@ -13,3 +13,6 @@ __pycache__/
 *.joblib
 
 cek_crop/
+
+# Dataset alternatif tahap persiapan, tidak digunakan pada protokol final
+data/raw/hardware-vision-challenge/
